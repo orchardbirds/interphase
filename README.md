@@ -3,6 +3,7 @@
 **Coupled chemo-mechanical, electronic passivation, ionic-blocking, voltage-sweep, air/H<sub>2</sub>S, and dual-stable coating screening for solid-state battery interfaces — local-first, backed by the full 190,000+ Materials Project DFT hull, and fast on Apple Silicon.**
 
 [![CI](https://github.com/orchardbirds/interphase/actions/workflows/ci.yml/badge.svg)](https://github.com/orchardbirds/interphase/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/ssb-interphase.svg)](https://pypi.org/project/ssb-interphase/)
 [![Interactive Web App](https://img.shields.io/badge/Web%20App-Live%20Explorer-2dd4bf.svg)](https://orchardbirds.github.io/interphase/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](#installation)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -60,14 +61,22 @@ Reproduce with `uv run python scripts/benchmark_chgnet_m3.py` (raw JSON in [`ben
 ## Installation
 
 ```bash
-uv sync --extra dev
+pip install ssb-interphase
+# or with uv:
+# uv add ssb-interphase
 
 # Optional extras:
-# uv sync --extra mp          # Live Materials Project API syncing (mp-api)
-# uv sync --extra obelix      # OBELiX experimental SSE dataset (obelix-data)
-# uv sync --extra mlip        # Universal MLIPs (chgnet)
-# uv sync --extra mace        # MACE universal MLIP (mace-torch)
-# uv sync --extra transport   # 3D BVSE ion migration landscapes (bvlain)
+# pip install "ssb-interphase[mp]"        # Live Materials Project API syncing (mp-api)
+# pip install "ssb-interphase[obelix]"    # OBELiX experimental SSE dataset (obelix-data)
+# pip install "ssb-interphase[mlip]"      # Universal MLIPs (chgnet)
+# pip install "ssb-interphase[mace]"      # MACE universal MLIP (mace-torch)
+# pip install "ssb-interphase[transport]" # 3D BVSE ion migration landscapes (bvlain)
+```
+
+From source:
+
+```bash
+uv sync --extra dev
 ```
 
 ---

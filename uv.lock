@@ -1167,67 +1167,6 @@ wheels = [
 ]
 
 [[package]]
-name = "interphase"
-version = "0.2.0"
-source = { editable = "." }
-dependencies = [
-    { name = "ase" },
-    { name = "duckdb" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "pydantic" },
-    { name = "pymatgen" },
-    { name = "rich" },
-    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "typer" },
-]
-
-[package.optional-dependencies]
-dev = [
-    { name = "build" },
-    { name = "pytest" },
-    { name = "ruff" },
-]
-mace = [
-    { name = "mace-torch" },
-]
-mlip = [
-    { name = "chgnet" },
-]
-mp = [
-    { name = "mp-api", version = "0.46.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "mp-api", version = "0.47.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-]
-obelix = [
-    { name = "obelix-data" },
-]
-transport = [
-    { name = "bvlain" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "ase", specifier = ">=3.23.0" },
-    { name = "build", marker = "extra == 'dev'", specifier = ">=1.2.0" },
-    { name = "bvlain", marker = "extra == 'transport'", specifier = ">=0.2.0" },
-    { name = "chgnet", marker = "extra == 'mlip'", specifier = ">=0.3.8" },
-    { name = "duckdb", specifier = ">=1.1.0" },
-    { name = "mace-torch", marker = "extra == 'mace'", specifier = ">=0.3.6" },
-    { name = "mp-api", marker = "extra == 'mp'", specifier = ">=0.42.0" },
-    { name = "numpy", specifier = ">=1.26.0" },
-    { name = "obelix-data", marker = "extra == 'obelix'", specifier = ">=0.1.0" },
-    { name = "pydantic", specifier = ">=2.8.0" },
-    { name = "pymatgen", specifier = ">=2024.10.29" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3.0" },
-    { name = "rich", specifier = ">=13.7.0" },
-    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.7.0" },
-    { name = "scipy", specifier = ">=1.13.0" },
-    { name = "typer", specifier = ">=0.12.0" },
-]
-provides-extras = ["mp", "obelix", "mlip", "mace", "transport", "dev"]
-
-[[package]]
 name = "jaraco-functools"
 version = "4.6.0"
 source = { registry = "https://pypi.org/simple" }
@@ -3483,6 +3422,67 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/93/65/a7625a2a61c5af8754ea74143d59ca8c4055f312dd28322337f7fdf0daca/spglib-2.8.0-cp315-cp315t-win_amd64.whl", hash = "sha256:61a9eb8b103027f48d4f4f25667f3ee683dab43301114c727bcc4e6ee8b5a28e", size = 907295, upload-time = "2026-10-10T01:32:51.638Z" },
     { url = "https://files.pythonhosted.org/packages/99/4d/7126cd62c55d7fd86bd9cb938666074dc75a27662cbb2c2974fab2d6d0cf/spglib-2.8.0-cp315-cp315t-win_arm64.whl", hash = "sha256:d008e2aec22f2ba3bdfa4cb8c8d2fa6f7a6e6e007e222704f63beebbd7199ef5", size = 1069212, upload-time = "2026-10-10T01:32:53.276Z" },
 ]
+
+[[package]]
+name = "ssb-interphase"
+version = "0.2.0"
+source = { editable = "." }
+dependencies = [
+    { name = "ase" },
+    { name = "duckdb" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pydantic" },
+    { name = "pymatgen" },
+    { name = "rich" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "typer" },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "build" },
+    { name = "pytest" },
+    { name = "ruff" },
+]
+mace = [
+    { name = "mace-torch" },
+]
+mlip = [
+    { name = "chgnet" },
+]
+mp = [
+    { name = "mp-api", version = "0.46.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "mp-api", version = "0.47.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
+obelix = [
+    { name = "obelix-data" },
+]
+transport = [
+    { name = "bvlain" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "ase", specifier = ">=3.23.0" },
+    { name = "build", marker = "extra == 'dev'", specifier = ">=1.2.0" },
+    { name = "bvlain", marker = "extra == 'transport'", specifier = ">=0.2.0" },
+    { name = "chgnet", marker = "extra == 'mlip'", specifier = ">=0.3.8" },
+    { name = "duckdb", specifier = ">=1.1.0" },
+    { name = "mace-torch", marker = "extra == 'mace'", specifier = ">=0.3.6" },
+    { name = "mp-api", marker = "extra == 'mp'", specifier = ">=0.42.0" },
+    { name = "numpy", specifier = ">=1.26.0" },
+    { name = "obelix-data", marker = "extra == 'obelix'", specifier = ">=0.1.0" },
+    { name = "pydantic", specifier = ">=2.8.0" },
+    { name = "pymatgen", specifier = ">=2024.10.29" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3.0" },
+    { name = "rich", specifier = ">=13.7.0" },
+    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.7.0" },
+    { name = "scipy", specifier = ">=1.13.0" },
+    { name = "typer", specifier = ">=0.12.0" },
+]
+provides-extras = ["mp", "obelix", "mlip", "mace", "transport", "dev"]
 
 [[package]]
 name = "sympy"

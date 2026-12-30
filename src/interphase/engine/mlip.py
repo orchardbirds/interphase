@@ -51,7 +51,7 @@ def load_mlip_calculator(backend: str = "chgnet", device: str = "auto") -> Any:
             return CHGNetCalculator(use_device=dev)
         except ImportError as exc:
             raise RuntimeError(
-                "CHGNet is not installed. Install with `uv pip install 'interphase[mlip]'`."
+                "CHGNet is not installed. Install with `pip install 'ssb-interphase[mlip]'`."
             ) from exc
 
     if name == "mace":
@@ -63,7 +63,7 @@ def load_mlip_calculator(backend: str = "chgnet", device: str = "auto") -> Any:
             return mace_mp(model="medium", device=dev, default_dtype="float32")
         except ImportError as exc:
             raise RuntimeError(
-                "mace-torch is not installed. Install with `uv pip install 'interphase[mlip]'`."
+                "mace-torch is not installed. Install with `pip install 'ssb-interphase[mace]'`."
             ) from exc
 
     if name == "orb":

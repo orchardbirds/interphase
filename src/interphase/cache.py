@@ -242,7 +242,7 @@ class PhaseStore:
             from mp_api.client import MPRester
         except ImportError as exc:
             raise RuntimeError(
-                "mp-api is not installed. Install with `uv pip install 'interphase[mp]'`."
+                "mp-api is not installed. Install with `pip install 'ssb-interphase[mp]'`."
             ) from exc
 
         if isinstance(chemsys, str):

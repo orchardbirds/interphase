@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/interphase
+      url: https://pypi.org/p/ssb-interphase
     permissions:
       id-token: write
 

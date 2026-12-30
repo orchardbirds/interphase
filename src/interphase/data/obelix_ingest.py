@@ -54,7 +54,7 @@ def import_obelix_to_store(
         from obelix import OBELiX  # type: ignore
     except ImportError as exc:
         raise RuntimeError(
-            "obelix-data is not installed. Install with `uv pip install 'interphase[obelix]'`."
+            "obelix-data is not installed. Install with `pip install 'ssb-interphase[obelix]'`."
         ) from exc
 
     raw_dir = Path(data_path)
