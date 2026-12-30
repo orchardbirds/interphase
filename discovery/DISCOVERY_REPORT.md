@@ -1,6 +1,8 @@
-# High-Throughput Solid-State Battery Discovery Report
+# High-Throughput Solid-State Battery Screening Case Studies (Literature Recovery & Candidate Shortlist)
 
-**Engine:** `ssb-interphase` v0.2.0 · **Thermodynamic Hull:** Full Materials Project 2026-09-28 DFT Convex Hull (`190,247` phases) · **Experimental SSE Dataset:** OBELiX v1.2.0 (`526` electrolytes, `257` CIFs) · **Hardware:** Local Apple Silicon MacBook Air (`arm64`, 16 GB RAM) · **Total Discovery Runtime:** `208.5 s` (~3.5 minutes)
+**Engine:** `ssb-interphase` v0.2.0 · **Thermodynamic Hull:** Full Materials Project 2026-09-28 DFT Convex Hull (`190,247` phases) · **Experimental SSE Dataset:** OBELiX v1.2.0 (`526` electrolytes, `257` CIFs) · **Hardware:** Local Apple Silicon MacBook Air (`arm64`, 16 GB RAM) · **Total Runtime:** `208.5 s` (~3.5 minutes)
+
+> **Scope note:** Because Campaigns A and C search the Materials Project DFT catalog (primarily known ICSD/computed crystal structures), recovering standout candidates previously highlighted in battery literature—such as **Li<sub>2</sub>Al(BO<sub>2</sub>)<sub>5</sub>** (high-throughput DFT cathode-coating studies) and **Na<sub>3</sub>SO<sub>4</sub>F** (eco-friendly vacancy-doped Na solid electrolytes)—serves as **blind end-to-end validation** of the coupled screening pipeline rather than a claim of newly synthesized crystal structures. True de-novo material discovery requires pointing `ssb-interphase` at non-ICSD / doped / generative CIF libraries.
 
 Reproduce locally:
 ```bash
@@ -25,8 +27,8 @@ We ran three complementary high-throughput discovery campaigns locally using `ss
 
 | Material | MP ID | vs. LiCoO<sub>2</sub> (meV/at) | vs. LiNiO<sub>2</sub> (meV/at) | vs. Li<sub>6</sub>PS<sub>5</sub>Cl (meV/at) | Ox Limit (V) | E<sub>g</sub> (eV) | Raw Cost ($/kg) | Air Grade | MIEC Onset vs. LPSCl (3–4.6 V) |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- | :--- |
-| **Li<sub>2</sub>Al(BO<sub>2</sub>)<sub>5</sub>** *(Discovered)* | `mp-aaabfsfx` | -30.0 | -47.1 | **-3.1** | 4.01 | 5.6 | **$9** | `ambient_stable` | None |
-| **BaLi(B<sub>3</sub>O<sub>5</sub>)<sub>3</sub>** *(Discovered)* | `mp-aaaabads` | -30.0 | -44.0 | **-37.5** | **4.79** | **6.2** | **$6** | `ambient_stable` | None |
+| **Li<sub>2</sub>Al(BO<sub>2</sub>)<sub>5</sub>** *(Screen Hit · 3D Li<sup>+</sup>)* | `mp-aaabfsfx` | -30.0 | -47.1 | **-3.1** | 4.01 | 5.6 | **$9** | `ambient_stable` | None |
+| **BaLi(B<sub>3</sub>O<sub>5</sub>)<sub>3</sub>** *(Screen Hit · 0D crystal)* | `mp-aaaabads` | -30.0 | -44.0 | **-37.5** | **4.79** | **6.2** | **$6** | `ambient_stable` | None |
 | LiNbO<sub>3</sub> *(Benchmark)* | MP | 0.0 | -41.6 | -163.6 | 3.86 | 3.3 | $39 | `dry_room_required` | **3.0 V** |
 | LiTaO<sub>3</sub> *(Benchmark)* | MP | 0.0 | -39.1 | -90.3 | 3.91 | 3.7 | $248 | `dry_room_required` | — |
 | Li<sub>3</sub>PO<sub>4</sub> *(Benchmark)* | MP | 0.0 | -28.3 | -82.9 | 4.19 | 5.8 | $18 | `ambient_stable` | None |

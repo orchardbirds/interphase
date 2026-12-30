@@ -81,7 +81,7 @@
     <button data-tab="coat">4. Coating Finder</button>
     <button data-tab="air">5. Air / H<sub>2</sub>S Stability</button>
     <button data-tab="bench">6. Benchmarks (MP + M3 CHGNet)</button>
-    <button data-tab="discover">7. Discovery Shortlist</button>
+    <button data-tab="discover">7. Screening Case Studies</button>
   </div>
 
   <!-- TAB 1: PAIR EXPLORER -->
@@ -476,7 +476,7 @@ if (DATA.discovery) {
   const A = D.campaign_a, B = D.campaign_b, C = D.campaign_c;
   const aRows = (A.top_all_survivors || []).map(r => `<tr>
     <td><code>${r.mp_id}</code></td>
-    <td><strong>${r.formula}</strong> ${r.novel_candidate ? '<span class="badge b-stable">Novel</span>' : ''}</td>
+    <td><strong>${r.formula}</strong> ${r.novel_candidate ? '<span class="badge b-stable">MP Screen Hit</span>' : ''}</td>
     <td><strong>${r.discovery_score}</strong></td>
     <td>${r.dE_vs_LCO_meV}</td><td>${r.dE_vs_LNO_meV}</td><td>${r.dE_vs_LPSCl_meV}</td>
     <td>${r.ox_potential_v} V</td><td>${r.band_gap_ev} eV</td><td>$${r.cost_usd_per_kg}</td>
@@ -509,7 +509,8 @@ if (DATA.discovery) {
   </tr>`).join("");
 
   document.getElementById("discover-root").innerHTML = `
-    <h2 style="margin-top:0;">High-Throughput Discovery Campaigns (${D.hull_phases.toLocaleString()} MP DFT Phases + OBELiX)</h2>
+    <h2 style="margin-top:0;">End-to-End Screening Case Studies (${D.hull_phases.toLocaleString()} MP DFT Phases + OBELiX)</h2>
+    <div class="sub" style="margin-bottom:14px;">Blind local screening across Materials Project Open Data + OBELiX (3.5 min on Apple Silicon). Independently recovers literature-validated hits like Li<sub>2</sub>Al(BO<sub>2</sub>)<sub>5</sub> (3D Li<sup>+</sup> percolation, B=149.7 GPa) and Na<sub>3</sub>SO<sub>4</sub>F (3D Na<sup>+</sup>, B=87.5 GPa), while catching 0D isolated Li sites in crystalline BaLi(B<sub>3</sub>O<sub>5</sub>)<sub>3</sub>.</div>
     <div class="kpis">
       <div class="kpi"><div class="kpi-l">Total Runtime (M3)</div><div class="kpi-v">${D.total_runtime_sec} s</div><div class="kpi-s">All 3 campaigns locally</div></div>
       <div class="kpi"><div class="kpi-l">Campaign A (Li Coatings)</div><div class="kpi-v">${A.novel_underexplored_survivors} / ${A.screened_mp_candidates}</div><div class="kpi-s">Passed LCO+LNO+LPSCl (&le;50 meV) &amp; &ge;4V</div></div>

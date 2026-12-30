@@ -58,13 +58,22 @@ Reproduce with `uv run python scripts/benchmark_chgnet_m3.py` (raw JSON in [`ben
 
 ---
 
-## High-Throughput Discovery Campaigns (190k MP Hull + OBELiX)
+## End-to-End Screening Case Studies (190k MP Hull + OBELiX)
 
-We ran three local discovery campaigns (`uv run python scripts/run_discovery_campaigns.py`, 3.5 min total on an M3 MacBook Air) across the full 190,247-phase Materials Project hull and 526 OBELiX electrolytes—full results in [`discovery/DISCOVERY_REPORT.md`](discovery/DISCOVERY_REPORT.md) and the **Discovery Shortlist** tab of the [live web explorer](https://orchardbirds.github.io/interphase/):
+To test `ssb-interphase` in a realistic blind screening workflow, we ran three campaigns (`uv run python scripts/run_discovery_campaigns.py`, **3.5 min total** on a 16 GB MacBook Air) across the full 190,247-phase Materials Project hull and 526 OBELiX electrolytes—full tables in [`discovery/DISCOVERY_REPORT.md`](discovery/DISCOVERY_REPORT.md) and Tab 7 of the [live web explorer](https://orchardbirds.github.io/interphase/).
 
-- **Campaign A (Earth-Abundant Li Cathode Coatings for LCO/LNO | Li<sub>6</sub>PS<sub>5</sub>Cl):** Screened 178 Nb/Ta/Co/Ge/In/Sc-free MP Li insulators (`<$60/kg`, `E_g >= 3.0 eV`). **`Li2Al(BO2)5`** (`mp-aaabfsfx`, `-3.1 meV/at` vs. Li<sub>6</sub>PS<sub>5</sub>Cl, `4.01 V` ox, `ambient_stable`, `$9/kg`, **3D Li<sup>+</sup> percolation**, CHGNet `B = 149.7 GPa`) emerged as the top crystalline borate coating, outperforming LiNbO<sub>3</sub> (`-163.6 meV/at`, `3.86 V` ox, `$39/kg`); **`BaLi(B3O5)3`** (`mp-aaaabads`, `4.79 V` ox, `$6/kg`) passed all chemical filters but showed 0D isolated crystal Li sites (viable only as an amorphous nanocoating).
+**Independent literature recovery & structural triage:** Without hard-coding any target formulas, the pipeline independently recovered cutting-edge candidates highlighted in recent battery literature—such as **Li<sub>2</sub>Al(BO<sub>2</sub>)<sub>5</sub>** (a low-reactivity borate coating identified in high-throughput DFT screening) and **Na<sub>3</sub>SO<sub>4</sub>F** (an emerging earth-abundant Na solid electrolyte)—while catching a critical 3D structural pitfall in crystalline **BaLi(B<sub>3</sub>O<sub>5</sub>)<sub>3</sub>** (0D isolated Li<sup>+</sup> sites despite high 4.79 V oxidative stability):
+
+| Material | MP ID | vs. LiCoO<sub>2</sub> | vs. LiNiO<sub>2</sub> | vs. Li<sub>6</sub>PS<sub>5</sub>Cl | Ox Limit | Raw Cost | Air Grade | 3D Crystal + CHGNet Check |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | :--- | :--- |
+| **Li<sub>2</sub>Al(BO<sub>2</sub>)<sub>5</sub>** *(Screen Hit)* | `mp-aaabfsfx` | -30.0 meV | -47.1 meV | **-3.1 meV** | 4.01 V | **$9/kg** | `ambient_stable` | **3D Li<sup>+</sup> percolation**, B = 149.7 GPa, no MIEC onset to 4.6 V |
+| **BaLi(B<sub>3</sub>O<sub>5</sub>)<sub>3</sub>** *(Screen Hit)* | `mp-aaaabads` | -30.0 meV | -44.0 meV | **-37.5 meV** | **4.79 V** | **$6/kg** | `ambient_stable` | **0D isolated Li sites** (B = 162.7 GPa) → amorphous nanocoating only |
+| LiNbO<sub>3</sub> *(Benchmark)* | MP | 0.0 meV | -41.6 meV | -163.6 meV | 3.86 V | $39/kg | `dry_room_required` | MIEC onset at **3.0 V** vs. Li<sub>6</sub>PS<sub>5</sub>Cl |
+| LiTaO<sub>3</sub> *(Benchmark)* | MP | 0.0 meV | -39.1 meV | -90.3 meV | 3.91 V | $248/kg | `dry_room_required` | High critical-mineral cost |
+| Li<sub>3</sub>PO<sub>4</sub> *(Benchmark)* | MP | 0.0 meV | -28.3 meV | -82.9 meV | 4.19 V | $18/kg | `ambient_stable` | Benchmark phosphate coating |
+
 - **Campaign B (OBELiX Full-Stack Audit):** Among 20 exact MP-matched stoichiometric fast OBELiX conductors (`>= 1e-5 S/cm`), **50%** fail against Li metal via MIEC degradation and **30%** carry toxic H<sub>2</sub>S hydrolysis risk (`0/20` simultaneously achieve fast conduction, ambient stability, and bare Li + LCO compatibility).
-- **Campaign C (Earth-Abundant Na-Ion Discovery):** Screened 248 MP Na insulators (`<$30/kg`), surfacing **87** dual-stable Na-metal + NaCoO<sub>2</sub> candidates and **35** NaCoO<sub>2</sub> | Na<sub>3</sub>PS<sub>4</sub> coatings—highlighted by 3D-percolating, CHGNet-validated **`Na3SO4F`** (`mp-aaabfwta`, `$1.74/kg`, `ambient_stable`, `4.11 V` ox), **`Na2MgSiO4`** (`mp-aaaaajmk`, `$2/kg`, `0.0 meV` vs. both Na & NaCoO<sub>2</sub>), and **`NaMgF3`** (`mp-aaaaaejr`, `0.0–5.99 V` window, `$4.33/kg`).
+- **Campaign C (Earth-Abundant Na-Ion Screening):** Screened 248 MP Na insulators (`<$30/kg`), surfacing **87** dual-stable Na-metal + NaCoO<sub>2</sub> candidates and **35** NaCoO<sub>2</sub> | Na<sub>3</sub>PS<sub>4</sub> coatings—independently recovering 3D-percolating, CHGNet-validated **Na<sub>3</sub>SO<sub>4</sub>F** (`mp-aaabfwta`, `$1.74/kg`, `ambient_stable`, `4.11 V` ox, B = 87.5 GPa), **Na<sub>2</sub>MgSiO<sub>4</sub>** (`mp-aaaaajmk`, `$2/kg`, `0.0 meV` vs. both Na & NaCoO<sub>2</sub>, B = 120.7 GPa), and **NaMgF<sub>3</sub>** (`mp-aaaaaejr`, `0.0–5.99 V` window, `$4.33/kg`, B = 97.0 GPa).
 
 ---
 
