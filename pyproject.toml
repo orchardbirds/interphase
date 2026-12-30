@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "interphase"
-version = "0.1.0"
+version = "0.2.0"
 description = "Coupled chemo-mechanical, electronic passivation, and coating screening for solid-state battery interfaces."
 readme = "README.md"
 license = { text = "MIT" }

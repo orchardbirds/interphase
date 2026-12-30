@@ -90,11 +90,17 @@ three practical barriers limit their direct use for materials discovery:
 # Validation and Consumer Hardware Performance
 
 On an integrated benchmark of 24 peer-reviewed experimental solid-state battery interfaces
-(`interphase benchmark`), naive thermodynamic thresholding ($|\Delta E_{\text{rxn}}| \le 50\text{ meV/atom}$)
-achieves 66.7% three-class accuracy (Macro-F1: 0.524) because it misclassifies every
-self-passivating SEI as unstable. `interphase`'s coupled stratified classifier improves three-class
-accuracy to **91.7%** (Macro-F1: **0.922**) and binary viable-versus-unstable accuracy from
-66.7% to **91.7%**.
+(`interphase benchmark`) evaluated directly against the **full 190,247-phase Materials Project
+2026-09-28 DFT convex hull** (streamed without an API key from AWS Open Data in seconds via
+`interphase download-db` and evaluated in 1.54 s), naive thermodynamic thresholding
+($|\Delta E_{\text{rxn}}| \le 50\text{ meV/atom}$) achieves 58.3% three-class accuracy
+(Macro-F1: 0.444) because it misclassifies every self-passivating SEI as unstable. `interphase`'s
+coupled stratified classifier improves three-class accuracy to **91.7%** (Macro-F1: **0.911**) and
+binary viable-versus-unstable accuracy from 58.3% to **95.8%** (23/24 pairs). In addition,
+`interphase` provides grand-potential cathode voltage sweeps (`2.5–4.6 V`), interphase ionic
+resistance classification (separating $\text{Li}^+$-conducting SEIs from ion-blocking oxides),
+moisture/$\text{CO}_2$/$\text{H}_2\text{S}$ hazard screening, and Bartel-SISSO finite-temperature
+co-sintering Gibbs energy shifts $\Delta G(T)$.
 
 To verify local consumer-hardware throughput, we evaluated eight ordered experimental CIFs from
 OBELiX (4–42 atoms, including $\text{Li}_3\text{ClO}$, $\text{Li}_7\text{P}_3\text{S}_{11}$,

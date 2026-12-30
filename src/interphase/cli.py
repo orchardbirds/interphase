@@ -12,11 +12,14 @@ from rich.table import Table
 
 from interphase.benchmark import run_experimental_benchmark
 from interphase.cache import PhaseStore
+from interphase.data.mp_opendata import download_mp_opendata_hull
 from interphase.engine.coating import CoatingRecommender
+from interphase.engine.environment import evaluate_air_stability
 from interphase.engine.mlip import evaluate_cif_candidate, load_mlip_calculator
 from interphase.engine.screener import InterphaseScreener
 from interphase.models import InterphaseRegime, MaterialRole
 from interphase.report import generate_html_report
+from interphase.webapp import generate_webapp_html, serve_local_app
 
 app = typer.Typer(
     name="interphase",
@@ -46,10 +49,11 @@ def screen(
     sse: str = typer.Argument(..., help="Solid electrolyte formula or name (e.g., LLZO, Li6PS5Cl, LGPS)"),
     ion: str | None = typer.Option(None, "--ion", help="Working ion override (Li, Na)"),
     voltage: float | None = typer.Option(None, "--voltage", help="Optional applied voltage (V vs M/M+)"),
+    temp: float = typer.Option(300.0, "--temp", "-T", help="Temperature (K) for co-sintering dG(T) (e.g. 1000)"),
     json_out: bool = typer.Option(False, "--json", help="Emit full machine-readable JSON"),
     db: Path | None = typer.Option(None, "--db", help="Optional persistent DuckDB cache path"),
 ) -> None:
-    """Screen a single Electrode | SSE interface for thermodynamics, passivation, and mechanics."""
+    """Screen a single Electrode | SSE interface for thermodynamics, passivation, ionic blocking, and mechanics."""
     store = _get_store(db)
     screener = InterphaseScreener(store)
     rep = screener.screen_pair(
@@ -58,6 +62,7 @@ def screen(
         working_ion=ion,
         open_element=(ion or "Li") if voltage is not None else None,
         voltage_vs_ion=voltage,
+        temperature_k=temp,
     )
     if json_out:
         console.print_json(rep.model_dump_json(indent=2))
@@ -84,6 +89,19 @@ def screen(
     metrics.add_row("Metallic Volume Fraction", f"{rep.passivation.metallic_volume_fraction * 100:.1f}%")
     metrics.add_row("Effective Interphase Band Gap", f"{rep.passivation.effective_band_gap_ev:.2f} eV")
     metrics.add_row("Self-Passivating SEI?", "Yes" if rep.passivation.self_passivating else "No")
+    metrics.add_row(
+        "Interphase Ionic Resistance",
+        f"{rep.passivation.ionic_resistance_class.upper()} "
+        f"(blocking vol: {rep.passivation.ion_blocking_volume_fraction * 100:.0f}%"
+        + (
+            f", est. E_a={rep.passivation.estimated_interphase_ea_ev:.2f} eV"
+            if rep.passivation.estimated_interphase_ea_ev is not None
+            else ""
+        )
+        + ")",
+    )
+    if rep.temperature_k != 300.0:
+        metrics.add_row("Temperature (Co-Sintering)", f"{rep.temperature_k:.0f} K ({rep.temperature_k - 273.15:.0f} C)")
     metrics.add_row(
         "Interphase Volume Change (dV/V)",
         f"{rep.mechanics.reaction_volume_change_pct:+.1f}% ({rep.mechanics.fracture_risk} strain)",
@@ -401,6 +419,132 @@ def import_obelix(
                 r["space_group"] or "-",
             )
         console.print(tab)
+
+
+@app.command("sweep-voltage")
+def sweep_voltage(
+    electrode: str = typer.Argument(..., help="Cathode/electrode formula or name (e.g., LiCoO2, LiNiO2)"),
+    sse: str = typer.Argument(..., help="SSE formula or name (e.g., Li3InCl6, Li6PS5Cl, LLZO)"),
+    vmin: float = typer.Option(2.5, "--vmin", help="Lower voltage bound (V vs M/M+)"),
+    vmax: float = typer.Option(4.6, "--vmax", help="Upper voltage bound (V vs M/M+)"),
+    steps: int = typer.Option(10, "--steps", help="Number of voltage grid points"),
+    ion: str | None = typer.Option(None, "--ion", help="Working ion override (Li or Na)"),
+    temp: float = typer.Option(300.0, "--temp", "-T", help="Temperature (K)"),
+    db: Path | None = typer.Option(None, "--db", help="Optional persistent DuckDB cache path"),
+) -> None:
+    """Sweep grand-potential voltage across an Electrode | SSE interface to find MIEC and gas onsets."""
+    store = _get_store(db)
+    screener = InterphaseScreener(store)
+    sw = screener.sweep_voltage(
+        electrode, sse, vmin_v=vmin, vmax_v=vmax, steps=steps, working_ion=ion, temperature_k=temp
+    )
+    console.print(
+        Panel(
+            f"Safe Upper Voltage: [bold green]{sw.safe_upper_voltage_v} V[/bold green]   ·   "
+            f"MIEC Onset: [bold red]{sw.miec_onset_v} V[/bold red]   ·   "
+            f"Gas Evolution Onset: [bold yellow]{sw.gas_evolution_onset_v} V[/bold yellow]",
+            title=f"Voltage Sweep: {sw.electrode_name} | {sw.sse_name} ({sw.working_ion}-ion)",
+            expand=False,
+        )
+    )
+    tab = Table()
+    tab.add_column("Voltage (V)", justify="right", style="bold")
+    tab.add_column("dPhi (meV/at)", justify="right")
+    tab.add_column("Metal %", justify="right")
+    tab.add_column("Gas Products")
+    tab.add_column("Regime")
+    for pt in sw.points:
+        style = REGIME_STYLE[pt.regime]
+        tab.add_row(
+            f"{pt.voltage_v:.2f}",
+            f"{pt.reaction_energy_mev_per_atom:.1f}",
+            f"{pt.metallic_volume_fraction * 100:.1f}%",
+            ", ".join(pt.gas_products) or "-",
+            f"[{style}]{pt.regime.value}[/{style}]",
+        )
+    console.print(tab)
+
+
+@app.command("air-check")
+def air_check(
+    material: str = typer.Argument(..., help="Material formula or name (e.g., Li6PS5Cl, LLZO, Li3InCl6)"),
+    temp: float = typer.Option(300.0, "--temp", "-T", help="Temperature (K)"),
+    db: Path | None = typer.Option(None, "--db", help="Optional persistent DuckDB cache path"),
+) -> None:
+    """Screen a solid electrolyte or coating for H2O, CO2 carbonate, O2, and toxic H2S/HCl hazards."""
+    store = _get_store(db)
+    res = evaluate_air_stability(store, material, temperature_k=temp)
+    grade_color = {
+        "ambient_stable": "bold green",
+        "dry_room_required": "bold yellow",
+        "inert_glovebox_only": "bold orange1",
+        "toxic_h2s_hazard": "bold red",
+    }.get(res.dry_room_grade, "bold")
+    console.print(
+        Panel(
+            f"Handling Grade: [{grade_color}]{res.dry_room_grade.upper()}[/{grade_color}]\n"
+            f"H2S Toxic Gas Risk: [bold]{'YES' if res.h2s_gas_risk else 'No'}[/bold]  ·  "
+            f"HCl Risk: [bold]{'YES' if res.hcl_gas_risk else 'No'}[/bold]  ·  "
+            f"Carbonate Surface Risk: [bold]{'YES' if res.carbonate_passivation_risk else 'No'}[/bold]\n\n"
+            f"{res.summary}",
+            title=f"Air & Moisture Stability: {res.material_name}",
+            expand=False,
+        )
+    )
+    tab = Table()
+    tab.add_column("Atmosphere", style="cyan")
+    tab.add_column("dE (meV/at)", justify="right", style="bold")
+    tab.add_column("Reaction Equation")
+    tab.add_row("H2O (moisture)", f"{res.h2o_reaction_energy_mev:.1f}", res.h2o_reaction_equation)
+    tab.add_row("CO2 (carbonate)", f"{res.co2_reaction_energy_mev:.1f}", res.co2_reaction_equation)
+    tab.add_row("O2 (dry air)", f"{res.o2_reaction_energy_mev:.1f}", res.o2_reaction_equation)
+    console.print(tab)
+
+
+@app.command("download-db")
+def download_db(
+    db: Path = typer.Option(
+        Path(".interphase_cache/mp_full_hull.duckdb"),
+        "--db",
+        help="Destination DuckDB file for full Materials Project Open Data hull",
+    ),
+    parquet_out: Path | None = typer.Option(
+        None, "--export-parquet", help="Optional Parquet snapshot export path"
+    ),
+    max_ehull: float = typer.Option(0.10, "--max-ehull", help="Max energy above hull (eV/atom)"),
+) -> None:
+    """Download the full Materials Project 2026-09-28 DFT convex hull (190k+ phases, zero API key)."""
+    store = PhaseStore(db)
+    stats = download_mp_opendata_hull(
+        store, max_energy_above_hull=max_ehull, export_parquet_path=parquet_out
+    )
+    console.print(
+        f"[bold green]Downloaded full Materials Project DFT hull into {db}:[/bold green] "
+        f"{stats['mp_entries_loaded']:,} MP phases + {stats['curated_fallbacks_retained']} curated fallbacks "
+        f"(total: {stats['total_phases_in_store']:,} phases)."
+    )
+
+
+@app.command("build-webapp")
+def build_webapp(
+    out: Path = typer.Option(Path("docs/index.html"), "--out", "-o", help="Output static SPA HTML path"),
+    db: Path | None = typer.Option(None, "--db", help="Optional DuckDB cache (use mp_full_hull.duckdb for full 190k MP hull)"),
+) -> None:
+    """Generate the zero-install interactive GitHub Pages web application."""
+    store = _get_store(db)
+    path = generate_webapp_html(out, store=store)
+    console.print(f"[bold green]Built interactive web app:[/bold green] {path.resolve()}")
+
+
+@app.command()
+def serve(
+    port: int = typer.Option(8080, "--port", "-p", help="Local HTTP port"),
+    host: str = typer.Option("127.0.0.1", "--host", help="Bind address"),
+    db: Path | None = typer.Option(None, "--db", help="Optional DuckDB cache path"),
+) -> None:
+    """Run the interactive web app + live JSON screening API locally in your browser."""
+    store = _get_store(db)
+    serve_local_app(host=host, port=port, store=store)
 
 
 @app.command("list")

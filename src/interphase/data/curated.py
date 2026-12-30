@@ -262,4 +262,23 @@ def get_curated_entries() -> list[PhaseEntry]:
         E("cur-LiCoPO4", "LiCoPO4", "LiCoPO4", R.DECOMPOSITION, -2.32, 3.1, 10.2),
         E("cur-LiInO2", "LiInO2", "LiInO2", R.DECOMPOSITION, -2.05, 3.3, 12.0),
         E("cur-LiYO2", "LiYO2", "LiYO2", R.DECOMPOSITION, -3.26, 5.2, 13.0),
+
+        # =====================================================================
+        # 7. AIR / MOISTURE / HYDROLYSIS PHASES (H2O, CO2, H2S, HCl, LiOH, Li2CO3)
+        # =====================================================================
+        E("cur-H", "Hydrogen", "H2", R.ELEMENT, 0.0, 8.0, 12.0),
+        E("cur-H2O", "Water (H2O)", "H2O", R.DECOMPOSITION, -0.99, 7.0, 10.0),
+        E("cur-CO2", "Carbon dioxide (CO2)", "CO2", R.DECOMPOSITION, -1.36, 7.5, 16.0),
+        E("cur-H2S", "Hydrogen sulfide (H2S)", "H2S", R.DECOMPOSITION, -0.14, 4.5, 17.5, notes="Toxic gas released by sulfide SSE hydrolysis"),
+        E("cur-HCl", "Hydrogen chloride (HCl)", "HCl", R.DECOMPOSITION, -0.48, 6.0, 18.0, notes="Corrosive gas from halide SSE hydrolysis"),
+        E("cur-LiOH", "LiOH", "LiOH", R.DECOMPOSITION, -1.68, 4.5, 9.2, working_ion="Li"),
+        E("cur-Li2CO3", "Li2CO3", "Li2CO3", R.DECOMPOSITION, -2.10, 5.1, 9.8, working_ion="Li", notes="Insulating carbonate formed on garnet/oxide SSEs in air"),
+        E("cur-NaOH", "NaOH", "NaOH", R.DECOMPOSITION, -1.48, 4.1, 10.4, working_ion="Na"),
+        E("cur-Na2CO3", "Na2CO3", "Na2CO3", R.DECOMPOSITION, -1.96, 4.6, 11.4, working_ion="Na"),
+        E("cur-H3PO4", "H3PO4", "H3PO4", R.DECOMPOSITION, -1.66, 5.5, 11.0),
+        E("cur-LaOH3", "La(OH)3", "LaH3O3", R.DECOMPOSITION, -2.12, 4.8, 10.5),
+        E("cur-InOH3", "In(OH)3", "InH3O3", R.DECOMPOSITION, -1.45, 3.2, 10.8),
+        E("cur-YOH3", "Y(OH)3", "YH3O3", R.DECOMPOSITION, -2.15, 5.1, 10.2),
+        E("cur-GeO2", "GeO2", "GeO2", R.DECOMPOSITION, -2.02, 4.6, 13.0),
+        E("cur-Li2GeO3", "Li2GeO3", "Li2GeO3", R.DECOMPOSITION, -2.25, 4.4, 11.4, working_ion="Li"),
     ]

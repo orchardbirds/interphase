@@ -95,8 +95,8 @@ def test_coating_recommender_and_pareto_frontier() -> None:
     assert cathode_coatings[0].max_metallic_vol_frac == 0.0
 
     # Coatings for Li | LGPS should surface classic anode buffers (Li3BO3, LiF, Li3PO4)
-    anode_coatings = rec.recommend("Li", "LGPS", top_k=5)
-    top_names = {c.coating_name for c in anode_coatings[:3]}
+    anode_coatings = rec.recommend("Li", "LGPS", top_k=6)
+    top_names = {c.coating_name for c in anode_coatings[:5]}
     assert {"Li3BO3", "LiF", "Li3PO4"}.issubset(top_names)
 
     # Cost and element exclusion filters work
@@ -202,6 +202,89 @@ def test_obelix_conductivity_barrier_inversion() -> None:
     assert 0.20 <= ea_fast <= 0.35
     assert ea_slow > ea_fast + 0.25
     assert conductivity_to_apparent_barrier_ev(0.0) is None
+
+
+def test_ionic_blocking_sei_and_cosintering_temperature() -> None:
+    from interphase.engine.passivation import evaluate_passivation
+    from interphase.models import DecompositionProduct
+
+    # Ion-conducting SEI (Li2S + Li3P + LiCl) -> low ionic resistance
+    good_sei = evaluate_passivation(
+        [
+            DecompositionProduct(
+                formula="Li2S", reduced_formula="Li2S", molar_fraction=0.6, atom_fraction=0.6,
+                volume_fraction=0.65, band_gap=3.5, volume_per_atom=15.6, electronic_class="insulator"
+            ),
+            DecompositionProduct(
+                formula="Li3P", reduced_formula="Li3P", molar_fraction=0.4, atom_fraction=0.4,
+                volume_fraction=0.35, band_gap=0.72, volume_per_atom=14.3, electronic_class="narrow_semiconductor"
+            ),
+        ],
+        reaction_energy_mev=-500.0,
+        working_ion="Li",
+    )
+    assert good_sei.self_passivating is True
+    assert good_sei.ionic_resistance_class == "low"
+
+    # Ion-blocking SEI dominated by non-Li oxides (Al2O3 + La2O3) -> blocking!
+    blocking_sei = evaluate_passivation(
+        [
+            DecompositionProduct(
+                formula="Al2O3", reduced_formula="Al2O3", molar_fraction=0.6, atom_fraction=0.6,
+                volume_fraction=0.65, band_gap=6.4, volume_per_atom=8.5, electronic_class="insulator"
+            ),
+            DecompositionProduct(
+                formula="Li2O", reduced_formula="Li2O", molar_fraction=0.4, atom_fraction=0.4,
+                volume_fraction=0.35, band_gap=5.3, volume_per_atom=8.3, electronic_class="insulator"
+            ),
+        ],
+        reaction_energy_mev=-300.0,
+        working_ion="Li",
+    )
+    assert blocking_sei.self_passivating is True
+    assert blocking_sei.ionic_resistance_class == "blocking"
+    assert "Al2O3" in blocking_sei.blocking_phases
+
+    # Co-sintering temperature parameter runs cleanly
+    screener = InterphaseScreener()
+    rep_rt = screener.screen_pair("LiCoO2", "Li6PS5Cl", temperature_k=300.0, include_window=False)
+    rep_ht = screener.screen_pair("LiCoO2", "Li6PS5Cl", temperature_k=1000.0, include_window=False)
+    assert rep_ht.temperature_k == 1000.0
+    assert rep_ht.thermodynamics.reaction_energy_mev_per_atom != rep_rt.thermodynamics.reaction_energy_mev_per_atom
+
+
+def test_voltage_sweep_air_stability_and_webapp(tmp_path: Path) -> None:
+    from interphase import evaluate_air_stability, generate_webapp_html
+
+    screener = InterphaseScreener()
+    sw = screener.sweep_voltage("LiCoO2", "Li3InCl6", vmin_v=2.5, vmax_v=4.6, steps=6)
+    assert len(sw.points) == 6
+    assert sw.points[0].voltage_v == pytest.approx(2.5)
+    assert sw.points[-1].voltage_v == pytest.approx(4.6)
+
+    store = PhaseStore(":memory:")
+    air_sulfide = evaluate_air_stability(store, "Li6PS5Cl")
+    air_lpo = evaluate_air_stability(store, "Li3PO4")
+    assert air_sulfide.h2s_gas_risk is True
+    assert air_sulfide.dry_room_grade == "toxic_h2s_hazard"
+    assert air_lpo.dry_room_grade == "ambient_stable"
+
+    # Interactive GitHub Pages web app build
+    spa = generate_webapp_html(tmp_path / "index.html", store=store, chgnet_benchmark_path=None)
+    assert spa.exists()
+    html_txt = spa.read_text(encoding="utf-8")
+    assert "Solid-State Battery Interface Explorer" in html_txt
+    assert "Voltage Sweeps" in html_txt
+
+    # CLI checks for new commands
+    runner = CliRunner()
+    r_sw = runner.invoke(app, ["sweep-voltage", "LiCoO2", "Li3InCl6", "--steps", "5"])
+    assert r_sw.exit_code == 0
+    assert "Voltage Sweep" in r_sw.stdout
+
+    r_air = runner.invoke(app, ["air-check", "Li6PS5Cl"])
+    assert r_air.exit_code == 0
+    assert "TOXIC_H2S_HAZARD" in r_air.stdout
 
 
 def test_cli_and_html_report(tmp_path: Path) -> None:

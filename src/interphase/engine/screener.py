@@ -18,6 +18,8 @@ from interphase.models import (
     PassivationResult,
     PhaseEntry,
     ThermodynamicResult,
+    VoltageSweepPoint,
+    VoltageSweepResult,
 )
 
 
@@ -73,6 +75,10 @@ def classify_interphase_regime(
         dv_weight = 0.25 if is_metal_anode else 0.70
         dv_penalty = min(14.0, abs_dv * dv_weight)
         score = 72.0 + gap_bonus - de_penalty - dv_penalty
+        if passivation.ionic_resistance_class == "blocking":
+            score -= 10.0
+        elif passivation.ionic_resistance_class == "moderate":
+            score -= 3.0
         if mechanics.dendrite_suppression_ok is False:
             score -= 6.0
         needs_coating = score < 50.0
@@ -110,6 +116,7 @@ class InterphaseScreener:
         include_window: bool = True,
         open_element: str | None = None,
         voltage_vs_ion: float | None = None,
+        temperature_k: float = 300.0,
     ) -> InterfaceReport:
         """Run full coupled thermodynamic + passivation + chemo-mechanical screening on a pair."""
         el_entry = self._resolve_or_raise(electrode)
@@ -123,10 +130,12 @@ class InterphaseScreener:
             extra_entries=extra_entries,
             open_element=open_element,
             voltage_vs_ion=voltage_vs_ion,
+            temperature_k=temperature_k,
         )
         passivation = evaluate_passivation(
             thermo.products,
             reaction_energy_mev=thermo.reaction_energy_mev_per_atom,
+            working_ion=ion,
         )
         mechanics = evaluate_mechanics(
             el_entry,
@@ -156,6 +165,15 @@ class InterphaseScreener:
                 f"Partial MIEC electronic leakage risk ({passivation.metallic_volume_fraction * 100:.1f} vol% metallic): "
                 f"{', '.join(passivation.metallic_phases)}"
             )
+        if passivation.ionic_resistance_class == "blocking" and abs(thermo.reaction_energy_mev_per_atom) > 25.0:
+            warnings.append(
+                f"Ion-blocking SEI risk ({passivation.ion_blocking_volume_fraction * 100:.1f} vol% blocking, "
+                f"est. E_a={passivation.estimated_interphase_ea_ev:.2f} eV): {', '.join(passivation.blocking_phases)}"
+            )
+        if thermo.gas_products:
+            warnings.append(
+                f"Gas evolution predicted at {temperature_k:.0f} K: {', '.join(thermo.gas_products)}"
+            )
         if mechanics.fracture_risk == "high":
             warnings.append(
                 f"High chemo-mechanical interphase strain (dV/V = {mechanics.reaction_volume_change_pct:+.1f}%)"
@@ -183,6 +201,79 @@ class InterphaseScreener:
             needs_coating=needs_coating,
             summary=summary,
             warnings=warnings,
+            temperature_k=temperature_k,
+        )
+
+    def sweep_voltage(
+        self,
+        electrode: str | PhaseEntry,
+        sse: str | PhaseEntry,
+        *,
+        vmin_v: float = 2.5,
+        vmax_v: float = 4.6,
+        steps: int = 15,
+        working_ion: str | None = None,
+        temperature_k: float = 300.0,
+    ) -> VoltageSweepResult:
+        """Sweep grand-potential voltage (open to working ion) to detect MIEC and gas evolution onsets."""
+        el_entry = self._resolve_or_raise(electrode)
+        sse_entry = self._resolve_or_raise(sse)
+        ion = working_ion or sse_entry.working_ion or el_entry.working_ion or "Li"
+
+        if steps < 2:
+            voltages = [vmin_v]
+        else:
+            dv = (vmax_v - vmin_v) / (steps - 1)
+            voltages = [round(vmin_v + i * dv, 3) for i in range(steps)]
+
+        points: list[VoltageSweepPoint] = []
+        miec_onset: float | None = None
+        gas_onset: float | None = None
+        safe_upper: float | None = None
+
+        for v in voltages:
+            rep = self.screen_pair(
+                el_entry,
+                sse_entry,
+                working_ion=ion,
+                include_window=False,
+                open_element=ion,
+                voltage_vs_ion=v,
+                temperature_k=temperature_k,
+            )
+            pt = VoltageSweepPoint(
+                voltage_v=v,
+                reaction_energy_mev_per_atom=rep.thermodynamics.reaction_energy_mev_per_atom,
+                metallic_volume_fraction=rep.passivation.metallic_volume_fraction,
+                regime=rep.regime,
+                compatibility_score=rep.compatibility_score,
+                gas_products=rep.thermodynamics.gas_products,
+                reaction_equation=rep.thermodynamics.reaction_equation,
+            )
+            points.append(pt)
+            if miec_onset is None and rep.regime == InterphaseRegime.MIEC_DEGRADATION:
+                miec_onset = v
+            if gas_onset is None and rep.thermodynamics.gas_products:
+                gas_onset = v
+            if rep.regime in (
+                InterphaseRegime.THERMODYNAMICALLY_STABLE,
+                InterphaseRegime.KINETICALLY_METASTABLE,
+                InterphaseRegime.PASSIVATING_SEI,
+            ) and not rep.thermodynamics.gas_products:
+                safe_upper = v
+
+        return VoltageSweepResult(
+            electrode_name=el_entry.name,
+            electrode_formula=el_entry.reduced_formula,
+            sse_name=sse_entry.name,
+            sse_formula=sse_entry.reduced_formula,
+            working_ion=ion,
+            vmin_v=vmin_v,
+            vmax_v=vmax_v,
+            miec_onset_v=miec_onset,
+            gas_evolution_onset_v=gas_onset,
+            safe_upper_voltage_v=safe_upper,
+            points=points,
         )
 
     def screen_matrix(

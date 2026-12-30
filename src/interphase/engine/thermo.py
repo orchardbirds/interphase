@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from pymatgen.analysis.interface_reactions import (
     GrandPotentialInterfacialReactivity,
     InterfacialReactivity,
@@ -18,15 +20,70 @@ from interphase.models import (
     ThermodynamicResult,
 )
 
+# NIST/JANAF standard gas entropies normalized per atom: S_atom (eV / (atom * K))
+# e.g., O2: 205 J/(mol*K) / 2 atoms / 96485 = 1.06e-3 eV/(atom*K)
+GAS_ENTROPY_EV_PER_ATOM_K: dict[str, float] = {
+    "O2": 1.06e-3,
+    "Cl2": 1.15e-3,
+    "F2": 1.05e-3,
+    "N2": 0.99e-3,
+    "H2": 0.68e-3,
+    "SO2": 0.86e-3,
+    "H2S": 0.71e-3,
+    "HCl": 0.97e-3,
+    "H2O": 0.65e-3,
+    "CO2": 0.74e-3,
+}
 
-def _to_pd_entry(entry: PhaseEntry) -> PDEntry:
+EVOLVING_GAS_FORMULAS = {"O2", "SO2", "Cl2", "F2", "N2", "H2S", "HCl", "H2", "Br2"}
+
+
+def _bartel_solid_gibbs_shift_ev(
+    volume_per_atom: float,
+    reduced_mass_amu: float,
+    temperature_k: float,
+    ref_temp_k: float = 300.0,
+) -> float:
+    """Bartel et al. (Nat. Commun. 2018) SISSO vibrational Gibbs energy shift relative to 300 K."""
+    if abs(temperature_k - ref_temp_k) < 1.0:
+        return 0.0
+    v = max(4.0, float(volume_per_atom))
+    m = max(1.0, float(reduced_mass_amu))
+
+    def _g_sisso(t: float) -> float:
+        return (-2.48e-4 * math.log(v) - 8.94e-5 * m / v) * t + 0.181 * math.log(t) - 0.882
+
+    return _g_sisso(max(50.0, temperature_k)) - _g_sisso(ref_temp_k)
+
+
+def _temperature_adjusted_energy_per_atom(entry: PhaseEntry, temperature_k: float) -> float:
+    """Adjust formation energy per atom from 300 K to `temperature_k` via gas entropy + Bartel SISSO."""
+    base = entry.formation_energy_per_atom
+    if abs(temperature_k - 300.0) < 1.0:
+        return base
+    dt = temperature_k - 300.0
+    if entry.reduced_formula in GAS_ENTROPY_EV_PER_ATOM_K:
+        return base - GAS_ENTROPY_EV_PER_ATOM_K[entry.reduced_formula] * dt
+    # Elemental sulfur volatilizes above ~718 K
+    if entry.reduced_formula == "S" and temperature_k > 718.0:
+        return base - 0.95e-3 * (temperature_k - 718.0)
+    try:
+        comp = Composition(entry.formula)
+        avg_mass = comp.weight / comp.num_atoms
+    except Exception:
+        avg_mass = 25.0
+    return base + _bartel_solid_gibbs_shift_ev(entry.volume_per_atom, avg_mass, temperature_k)
+
+
+def _to_pd_entry(entry: PhaseEntry, *, temperature_k: float = 300.0) -> PDEntry:
     """Convert PhaseEntry to a pymatgen PDEntry.
 
     Note: pymatgen's InterfacialReactivity parses `entry.name` as a Composition,
     so we intentionally keep `name=comp.reduced_formula` and store metadata via attribute.
     """
     comp = Composition(entry.formula)
-    total_energy = entry.formation_energy_per_atom * comp.num_atoms
+    e_per_atom = _temperature_adjusted_energy_per_atom(entry, temperature_k)
+    total_energy = e_per_atom * comp.num_atoms
     return PDEntry(
         composition=comp,
         energy=total_energy,
@@ -39,6 +96,8 @@ def build_phase_diagram(
     store: PhaseStore,
     elements: set[str],
     extra_entries: list[PhaseEntry] | None = None,
+    *,
+    temperature_k: float = 300.0,
 ) -> tuple[PhaseDiagram, dict[str, PhaseEntry]]:
     """Build a pymatgen PhaseDiagram for `elements` from local DuckDB cache + extra entries."""
     cached = store.get_entries_in_chemsys(elements)
@@ -71,7 +130,21 @@ def build_phase_diagram(
         if prev is None or e.formation_energy_per_atom < prev.formation_energy_per_atom:
             lookup[e.reduced_formula] = e
 
-    pd_entries = [_to_pd_entry(e) for e in all_entries]
+    # Explicit 298 K gas-phase reference overrides take precedence over 0 K solid-ice DFT entries
+    if extra_entries:
+        for ex in extra_entries:
+            if ex.source == "nist_gas_298k":
+                lookup[ex.reduced_formula] = ex
+
+    # Deduplicate by reduced_formula (keep lowest energy) for fast PhaseDiagram construction on 100k+ DBs
+    deduped = list(lookup.values())
+    if extra_entries:
+        deduped_ids = {e.entry_id for e in deduped}
+        for ex in extra_entries:
+            if ex.entry_id not in deduped_ids and ex.source != "nist_gas_298k":
+                deduped.append(ex)
+
+    pd_entries = [_to_pd_entry(e, temperature_k=temperature_k) for e in deduped]
     return PhaseDiagram(pd_entries), lookup
 
 
@@ -83,11 +156,13 @@ def compute_interface_thermodynamics(
     extra_entries: list[PhaseEntry] | None = None,
     open_element: str | None = None,
     voltage_vs_ion: float | None = None,
+    temperature_k: float = 300.0,
 ) -> ThermodynamicResult:
     """Evaluate thermodynamic interfacial reactivity between two solid phases.
 
     Uses `InterfacialReactivity` (closed system) or `GrandPotentialInterfacialReactivity`
-    (open to working ion at an applied voltage vs. M/M+).
+    (open to working ion at an applied voltage vs. M/M+), with optional finite-temperature
+    co-sintering Gibbs free energy adjustment `temperature_k`.
     """
     comp_a = Composition(reactant_a.formula)
     comp_b = Composition(reactant_b.formula)
@@ -99,14 +174,18 @@ def compute_interface_thermodynamics(
     if extra_entries:
         extras.extend(extra_entries)
 
-    pd, lookup = build_phase_diagram(store, elements, extra_entries=extras)
+    pd, lookup = build_phase_diagram(
+        store, elements, extra_entries=extras, temperature_k=temperature_k
+    )
 
-    # InterfacialReactivity(c1, c2, pd, norm=True) defines x = fraction of c1 or c2?
-    # In pymatgen: x=0 is c2, x=1 is c1 (or vice-versa depending on version; we check both endpoints)
+    # InterfacialReactivity(c1, c2, pd, norm=True) defines x = fraction of c1 or c2
+    gpd: GrandPotentialPhaseDiagram | None = None
     if open_element is not None and voltage_vs_ion is not None:
-        # Chemical potential mu(M) = mu_0(M) - e * V; since reference element dHf = 0, mu = -V
+        # Chemical potential mu(M) = mu_0(M) - e * V; reference element dHf = 0 (plus T shift)
         el_obj = Element(open_element)
-        chempots = {el_obj: -abs(voltage_vs_ion)}
+        el_ref = lookup.get(open_element)
+        mu0 = _temperature_adjusted_energy_per_atom(el_ref, temperature_k) if el_ref else 0.0
+        chempots = {el_obj: mu0 - abs(voltage_vs_ion)}
         gpd = GrandPotentialPhaseDiagram(pd.all_entries, chempots)
         ir = GrandPotentialInterfacialReactivity(
             c1=comp_a,
@@ -114,7 +193,7 @@ def compute_interface_thermodynamics(
             grand_pd=gpd,
             pd_non_grand=pd,
             norm=True,
-            include_no_mixing_energy=False,
+            include_no_mixing_energy=True,
         )
     else:
         ir = InterfacialReactivity(
@@ -125,15 +204,11 @@ def compute_interface_thermodynamics(
             use_hull_energy=False,
         )
 
+    active_pd: PhaseDiagram = gpd if gpd is not None else pd
     kinks = list(ir.get_kinks())
-    # Each kink tuple: (index, x, energy_ev_per_atom, reaction_obj, energy_kj_per_mol)
     # In real solid-solid interfaces, local composition spans the full tie-line (0 < x < 1),
-    # forming a stratified interphase. Using only `min(energy_ev_per_atom)` can miss metallic
-    # reduction products (e.g. Li15Ge4 in Li|LGPS, TiP in Li|LATP) at slightly higher Li ratio
-    # because extra Li dilutes the per-atom energy denominator.
-    # Therefore we inspect all strongly exothermic interior kinks and track the worst-case
-    # metallic-forming kink (if its driving force is significant, > 50 meV/atom) alongside
-    # the peak driving force kink.
+    # forming a stratified interphase. Inspect all strongly exothermic interior kinks and
+    # track the worst-case metallic-forming kink alongside the peak driving force kink.
     interior = [k for k in kinks if 1e-6 < k[1] < 1.0 - 1e-6]
     if not interior:
         best = min(kinks, key=lambda k: k[2])
@@ -146,13 +221,10 @@ def compute_interface_thermodynamics(
         def _kink_metallic_vol_frac(kink: tuple) -> float:
             x_b_k = float(1.0 - kink[1])
             prods_k = _extract_products(
-                pd, lookup, comp_a, comp_b, elements, x_b_k
+                active_pd, lookup, comp_a, comp_b, elements, x_b_k, open_element=open_element
             )
             return sum(p.volume_fraction for p in prods_k if p.band_gap < 0.10)
 
-        # Among all exothermic kinks with substantial driving force (<= -50 meV/atom and
-        # at least 40% of peak driving force), prefer the highest metallic-forming kink if
-        # metallic phases nucleate along the stratified tie-line.
         significant_kinks = [
             k
             for k in interior
@@ -162,7 +234,6 @@ def compute_interface_thermodynamics(
             scored = [(k, _kink_metallic_vol_frac(k)) for k in significant_kinks]
             max_met = max(m for _, m in scored)
             if max_met >= 0.05:
-                # Pick the deepest-energy kink among those with near-maximal metallic fraction
                 chosen = min(
                     (k for k, m in scored if m >= max_met - 0.02),
                     key=lambda k: k[2],
@@ -173,10 +244,19 @@ def compute_interface_thermodynamics(
             chosen = peak_kink
 
     _, x_crit, _, reaction, _ = chosen
-    # Pymatgen convention: c_mix = x * c1_norm + (1 - x) * c2_norm
-    # Convert to fraction of reactant_b (SSE): x_b = 1 - x_crit
     x_b = float(1.0 - x_crit)
-    products = _extract_products(pd, lookup, comp_a, comp_b, elements, x_b)
+    products = _extract_products(
+        active_pd, lookup, comp_a, comp_b, elements, x_b, open_element=open_element
+    )
+
+    gas_products = sorted(
+        {
+            p.reduced_formula
+            for p in products
+            if p.reduced_formula in EVOLVING_GAS_FORMULAS
+            and p.reduced_formula not in {reactant_a.reduced_formula, reactant_b.reduced_formula}
+        }
+    )
 
     return ThermodynamicResult(
         reactant_a=reactant_a.reduced_formula,
@@ -188,6 +268,8 @@ def compute_interface_thermodynamics(
         products=products,
         open_element=open_element,
         voltage_vs_ion=voltage_vs_ion,
+        temperature_k=temperature_k,
+        gas_products=gas_products if abs(peak_energy_ev * 1000.0) > 25.0 else [],
     )
 
 
@@ -198,52 +280,64 @@ def _extract_products(
     comp_b: Composition,
     elements: set[str],
     x_b: float,
+    *,
+    open_element: str | None = None,
 ) -> list[DecompositionProduct]:
     """Extract normalized decomposition products with molar, atomic, and volume fractions."""
     c_a_norm = comp_a.fractional_composition
     c_b_norm = comp_b.fractional_composition
     mix_dict: dict[Element, float] = {}
     for el in elements:
+        if open_element and el == open_element:
+            continue
         el_obj = Element(el)
         amt = (1.0 - x_b) * c_a_norm.get(el_obj, 0.0) + x_b * c_b_norm.get(el_obj, 0.0)
         if amt > 1e-9:
             mix_dict[el_obj] = amt
+    if not mix_dict:
+        return []
     mix_comp = Composition(mix_dict)
     decomp = pd.get_decomposition(mix_comp)
 
     raw_products: list[tuple[PhaseEntry, float, float]] = []
     total_moles = 0.0
     total_vol = 0.0
+    total_atoms = 0.0
 
-    for pd_entry, atom_frac in decomp.items():
-        if atom_frac <= 1e-6:
+    for pd_entry, frac in decomp.items():
+        if frac <= 1e-6:
             continue
-        meta: PhaseEntry | None = getattr(pd_entry, "attribute", None)
+        # GrandPotentialPDEntry wraps original_entry
+        orig = getattr(pd_entry, "original_entry", pd_entry)
+        meta: PhaseEntry | None = getattr(orig, "attribute", None)
         if meta is None:
-            meta = lookup.get(pd_entry.composition.reduced_formula)
+            meta = lookup.get(orig.composition.reduced_formula)
         if meta is None:
             meta = PhaseEntry(
-                entry_id=f"unknown-{pd_entry.composition.reduced_formula}",
-                name=pd_entry.composition.reduced_formula,
-                formula=pd_entry.composition.reduced_formula,
-                reduced_formula=pd_entry.composition.reduced_formula,
-                chemsys="-".join(sorted(el.symbol for el in pd_entry.composition.elements)),
-                formation_energy_per_atom=pd_entry.energy_per_atom,
+                entry_id=f"unknown-{orig.composition.reduced_formula}",
+                name=orig.composition.reduced_formula,
+                formula=orig.composition.reduced_formula,
+                reduced_formula=orig.composition.reduced_formula,
+                chemsys="-".join(sorted(el.symbol for el in orig.composition.elements)),
+                formation_energy_per_atom=orig.energy_per_atom,
                 band_gap=0.0,
                 volume_per_atom=15.0,
                 source="inferred",
             )
         n_atoms_fu = Composition(meta.reduced_formula).num_atoms
-        moles = float(atom_frac) / n_atoms_fu
-        vol = float(atom_frac) * meta.volume_per_atom
+        atom_weight = float(frac)
+        moles = atom_weight / n_atoms_fu
+        vol = atom_weight * meta.volume_per_atom
+        total_atoms += atom_weight
         total_moles += moles
         total_vol += vol
-        raw_products.append((meta, float(atom_frac), vol))
+        raw_products.append((meta, atom_weight, vol))
 
     products: list[DecompositionProduct] = []
-    for meta, atom_frac, vol in sorted(raw_products, key=lambda t: t[2], reverse=True):
+    for meta, atom_weight, vol in sorted(raw_products, key=lambda t: t[2], reverse=True):
+        atom_frac = atom_weight / total_atoms if total_atoms > 0 else 0.0
         n_atoms_fu = Composition(meta.reduced_formula).num_atoms
-        molar_frac = (atom_frac / n_atoms_fu) / total_moles if total_moles > 0 else 0.0
+        molar_frac = (atom_weight / n_atoms_fu) / total_moles if total_moles > 0 else 0.0
         vol_frac = vol / total_vol if total_vol > 0 else 0.0
         products.append(
             DecompositionProduct(

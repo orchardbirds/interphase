@@ -89,6 +89,8 @@ class ThermodynamicResult(BaseModel):
     products: list[DecompositionProduct]
     open_element: str | None = None
     voltage_vs_ion: float | None = None
+    temperature_k: float = 300.0
+    gas_products: list[str] = Field(default_factory=list)
 
 
 class PassivationResult(BaseModel):
@@ -107,6 +109,13 @@ class PassivationResult(BaseModel):
     )
     self_passivating: bool
     metallic_phases: list[str] = Field(default_factory=list)
+    alkali_conducting_volume_fraction: float = Field(default=0.0, ge=0.0, le=1.0)
+    ion_blocking_volume_fraction: float = Field(default=0.0, ge=0.0, le=1.0)
+    estimated_interphase_ea_ev: float | None = None
+    ionic_resistance_class: str = Field(
+        default="low", description="low | moderate | blocking"
+    )
+    blocking_phases: list[str] = Field(default_factory=list)
 
 
 class MechanicalResult(BaseModel):
@@ -177,6 +186,57 @@ class InterfaceReport(BaseModel):
     needs_coating: bool
     summary: str
     warnings: list[str] = Field(default_factory=list)
+    temperature_k: float = 300.0
+
+
+class VoltageSweepPoint(BaseModel):
+    """Single voltage point along a grand-potential interface sweep."""
+
+    voltage_v: float
+    reaction_energy_mev_per_atom: float
+    metallic_volume_fraction: float
+    regime: InterphaseRegime
+    compatibility_score: float
+    gas_products: list[str] = Field(default_factory=list)
+    reaction_equation: str
+
+
+class VoltageSweepResult(BaseModel):
+    """Grand-potential voltage sweep of an Electrode | SSE interface."""
+
+    electrode_name: str
+    electrode_formula: str
+    sse_name: str
+    sse_formula: str
+    working_ion: str
+    vmin_v: float
+    vmax_v: float
+    miec_onset_v: float | None = None
+    gas_evolution_onset_v: float | None = None
+    safe_upper_voltage_v: float | None = None
+    points: list[VoltageSweepPoint]
+
+
+class AirStabilityResult(BaseModel):
+    """Moisture (H2O), CO2 carbonate, and dry-air (O2) chemical stability assessment."""
+
+    material_name: str
+    material_formula: str
+    h2o_reaction_energy_mev: float
+    h2o_reaction_equation: str
+    h2o_products: list[str] = Field(default_factory=list)
+    co2_reaction_energy_mev: float
+    co2_reaction_equation: str
+    co2_products: list[str] = Field(default_factory=list)
+    o2_reaction_energy_mev: float
+    o2_reaction_equation: str
+    h2s_gas_risk: bool = False
+    hcl_gas_risk: bool = False
+    carbonate_passivation_risk: bool = False
+    dry_room_grade: str = Field(
+        description="ambient_stable | dry_room_required | inert_glovebox_only | toxic_h2s_hazard"
+    )
+    summary: str
 
 
 class CoatingRecommendation(BaseModel):
