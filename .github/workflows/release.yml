@@ -3,16 +3,12 @@ name: Publish to PyPI
 on:
   release:
     types: [published]
+  workflow_dispatch:
 
 jobs:
-  pypi-publish:
-    name: Build & publish wheel/sdist to PyPI
+  build:
+    name: Build & verify wheel/sdist
     runs-on: ubuntu-latest
-    environment:
-      name: pypi
-      url: https://pypi.org/p/interphase
-    permissions:
-      id-token: write
 
     steps:
       - uses: actions/checkout@v4
@@ -21,6 +17,33 @@ jobs:
 
       - name: Build distributions
         run: uv build
+
+      - name: Upload dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-package-distributions
+          path: dist/
+
+  pypi-publish:
+    name: Publish to PyPI (Trusted Publishing)
+    needs: build
+    # Enable by setting repo variable ENABLE_PYPI_PUBLISH=true after configuring
+    # Trusted Publishing at https://pypi.org/manage/account/publishing/
+    # (or trigger manually via Actions -> Publish to PyPI -> Run workflow)
+    if: github.event_name == 'workflow_dispatch' || vars.ENABLE_PYPI_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/interphase
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Download dist artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: python-package-distributions
+          path: dist/
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
