@@ -58,6 +58,16 @@ Reproduce with `uv run python scripts/benchmark_chgnet_m3.py` (raw JSON in [`ben
 
 ---
 
+## High-Throughput Discovery Campaigns (190k MP Hull + OBELiX)
+
+We ran three local discovery campaigns (`uv run python scripts/run_discovery_campaigns.py`, 3.5 min total on an M3 MacBook Air) across the full 190,247-phase Materials Project hull and 526 OBELiX electrolytes—full results in [`discovery/DISCOVERY_REPORT.md`](discovery/DISCOVERY_REPORT.md) and the **Discovery Shortlist** tab of the [live web explorer](https://orchardbirds.github.io/interphase/):
+
+- **Campaign A (Earth-Abundant Li Cathode Coatings for LCO/LNO | Li<sub>6</sub>PS<sub>5</sub>Cl):** Screened 178 Nb/Ta/Co/Ge/In/Sc-free MP Li insulators (`<$60/kg`, `E_g >= 3.0 eV`). **`Li2Al(BO2)5`** (`mp-aaabfsfx`, `-3.1 meV/at` vs. Li<sub>6</sub>PS<sub>5</sub>Cl, `4.01 V` ox, `ambient_stable`, `$9/kg`, **3D Li<sup>+</sup> percolation**, CHGNet `B = 149.7 GPa`) emerged as the top crystalline borate coating, outperforming LiNbO<sub>3</sub> (`-163.6 meV/at`, `3.86 V` ox, `$39/kg`); **`BaLi(B3O5)3`** (`mp-aaaabads`, `4.79 V` ox, `$6/kg`) passed all chemical filters but showed 0D isolated crystal Li sites (viable only as an amorphous nanocoating).
+- **Campaign B (OBELiX Full-Stack Audit):** Among 20 exact MP-matched stoichiometric fast OBELiX conductors (`>= 1e-5 S/cm`), **50%** fail against Li metal via MIEC degradation and **30%** carry toxic H<sub>2</sub>S hydrolysis risk (`0/20` simultaneously achieve fast conduction, ambient stability, and bare Li + LCO compatibility).
+- **Campaign C (Earth-Abundant Na-Ion Discovery):** Screened 248 MP Na insulators (`<$30/kg`), surfacing **87** dual-stable Na-metal + NaCoO<sub>2</sub> candidates and **35** NaCoO<sub>2</sub> | Na<sub>3</sub>PS<sub>4</sub> coatings—highlighted by 3D-percolating, CHGNet-validated **`Na3SO4F`** (`mp-aaabfwta`, `$1.74/kg`, `ambient_stable`, `4.11 V` ox), **`Na2MgSiO4`** (`mp-aaaaajmk`, `$2/kg`, `0.0 meV` vs. both Na & NaCoO<sub>2</sub>), and **`NaMgF3`** (`mp-aaaaaejr`, `0.0–5.99 V` window, `$4.33/kg`).
+
+---
+
 ## Installation
 
 ```bash

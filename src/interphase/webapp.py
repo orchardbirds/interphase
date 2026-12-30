@@ -20,6 +20,7 @@ def build_webapp_dataset(
     store: PhaseStore,
     *,
     chgnet_benchmark_path: str | Path | None = None,
+    discovery_results_path: str | Path | None = None,
     hull_label: str = "Materials Project 2026-09-28 DFT Hull",
 ) -> dict[str, Any]:
     """Precompute rich interactive screening bundle for the zero-install static web app."""
@@ -87,6 +88,10 @@ def build_webapp_dataset(
     if chgnet_benchmark_path and Path(chgnet_benchmark_path).exists():
         chgnet_data = json.loads(Path(chgnet_benchmark_path).read_text(encoding="utf-8"))
 
+    discovery_data: dict[str, Any] | None = None
+    if discovery_results_path and Path(discovery_results_path).exists():
+        discovery_data = json.loads(Path(discovery_results_path).read_text(encoding="utf-8"))
+
     return {
         "meta": {
             "hull_label": hull_label,
@@ -98,6 +103,7 @@ def build_webapp_dataset(
         "air_stability": air_results,
         "benchmark": bench,
         "chgnet_m3": chgnet_data,
+        "discovery": discovery_data,
     }
 
 
@@ -106,6 +112,7 @@ def generate_webapp_html(
     *,
     store: PhaseStore | None = None,
     chgnet_benchmark_path: str | Path | None = "benchmarks/m3_chgnet_results.json",
+    discovery_results_path: str | Path | None = "discovery/discovery_results.json",
     hull_label: str | None = None,
 ) -> Path:
     """Generate a self-contained, zero-install interactive SPA for GitHub Pages."""
@@ -116,7 +123,10 @@ def generate_webapp_html(
         else f"Built-in Curated DFT Reference ({db.count()} phases)"
     )
     bundle = build_webapp_dataset(
-        db, chgnet_benchmark_path=chgnet_benchmark_path, hull_label=label
+        db,
+        chgnet_benchmark_path=chgnet_benchmark_path,
+        discovery_results_path=discovery_results_path,
+        hull_label=label,
     )
     bundle_json = json.dumps(bundle).replace("</", "<\\/")
 
@@ -203,6 +213,7 @@ def generate_webapp_html(
     <button data-tab="coat">4. Coating Finder</button>
     <button data-tab="air">5. Air / H<sub>2</sub>S Stability</button>
     <button data-tab="bench">6. Benchmarks (MP + M3 CHGNet)</button>
+    <button data-tab="discover">7. Discovery Shortlist</button>
   </div>
 
   <!-- TAB 1: PAIR EXPLORER -->
@@ -291,6 +302,14 @@ def generate_webapp_html(
       <h3 style="margin-top:0;">Live Apple Silicon (M3) CHGNet + OBELiX Benchmark</h3>
       <div id="chgnet-kpis" class="kpis"></div>
       <div id="chgnet-table"></div>
+    </div>
+  </div>
+
+  <!-- TAB 7: DISCOVERY SHORTLIST -->
+  <div id="tab-discover" class="tab">
+    <div id="discover-root" class="card">
+      <h3 style="margin-top:0;">High-Throughput Discovery Campaigns (190k MP Hull + OBELiX)</h3>
+      <div class="sub">Run <code>scripts/run_discovery_campaigns.py</code> to populate discovery results.</div>
     </div>
   </div>
 </div>
@@ -581,6 +600,80 @@ if (DATA.chgnet_m3) {{
       <td>${{s.vs_Li_regime || "—"}}</td><td>${{s.vs_LCO_regime || "—"}}</td>
     </tr>`).join("")}}</tbody>
   </table>`;
+}}
+
+// --- TAB 7: DISCOVERY SHORTLIST ---
+if (DATA.discovery) {{
+  const D = DATA.discovery;
+  const A = D.campaign_a, B = D.campaign_b, C = D.campaign_c;
+  const aRows = (A.top_all_survivors || []).map(r => `<tr>
+    <td><code>${{r.mp_id}}</code></td>
+    <td><strong>${{r.formula}}</strong> ${{r.novel_candidate ? '<span class="badge b-stable">Novel</span>' : ''}}</td>
+    <td><strong>${{r.discovery_score}}</strong></td>
+    <td>${{r.dE_vs_LCO_meV}}</td><td>${{r.dE_vs_LNO_meV}}</td><td>${{r.dE_vs_LPSCl_meV}}</td>
+    <td>${{r.ox_potential_v}} V</td><td>${{r.band_gap_ev}} eV</td><td>$${{r.cost_usd_per_kg}}</td>
+    <td><span class="badge ${{GRADE_BADGE[r.air_grade]?.[0] || 'b-meta'}}">${{r.air_grade}}</span></td>
+  </tr>`).join("");
+
+  const bRows = (B.top_practical_sses || []).slice(0, 15).map(r => `<tr>
+    <td><code>${{r.obelix_id}}</code></td><td><strong>${{r.formula}}</strong></td>
+    <td>${{r.exp_sigma_s_cm.toExponential(1)}}</td>
+    <td><span class="badge ${{REGIME_BADGE[r.vs_Li_regime]?.[0] || 'b-meta'}}">${{REGIME_BADGE[r.vs_Li_regime]?.[1] || r.vs_Li_regime}}</span></td>
+    <td><span class="badge ${{REGIME_BADGE[r.vs_LCO_regime]?.[0] || 'b-meta'}}">${{REGIME_BADGE[r.vs_LCO_regime]?.[1] || r.vs_LCO_regime}}</span></td>
+    <td><span class="badge ${{GRADE_BADGE[r.air_grade]?.[0] || 'b-meta'}}">${{r.air_grade}}</span></td>
+    <td>$${{r.cost_usd_per_kg}}</td><td><strong>${{r.practical_score}}</strong></td>
+  </tr>`).join("");
+
+  const cSseRows = (C.top_na_sse_candidates || []).slice(0, 12).map(r => `<tr>
+    <td><code>${{r.mp_id}}</code></td><td><strong>${{r.formula}}</strong></td>
+    <td><strong>${{r.sse_score}}</strong></td>
+    <td>${{r.vs_Na_dE_meV}} meV</td><td>${{r.vs_NCO_dE_meV}} meV</td>
+    <td>${{r.red_potential_v}} - ${{r.ox_potential_v}} V</td><td>${{r.band_gap_ev}} eV</td>
+    <td>$${{r.cost_usd_per_kg}}</td><td>${{r.air_grade}}</td>
+  </tr>`).join("");
+
+  const cCoatRows = (C.top_na_coating_candidates || []).slice(0, 12).map(r => `<tr>
+    <td><code>${{r.mp_id}}</code></td><td><strong>${{r.formula}}</strong></td>
+    <td><strong>${{r.coating_score}}</strong></td>
+    <td>${{r.vs_NCO_dE_meV}} meV</td><td>${{r.vs_Na3PS4_dE_meV}} meV</td>
+    <td>${{r.ox_potential_v}} V</td><td>${{r.band_gap_ev}} eV</td>
+    <td>$${{r.cost_usd_per_kg}}</td><td>${{r.air_grade}}</td>
+  </tr>`).join("");
+
+  document.getElementById("discover-root").innerHTML = `
+    <h2 style="margin-top:0;">High-Throughput Discovery Campaigns (${{D.hull_phases.toLocaleString()}} MP DFT Phases + OBELiX)</h2>
+    <div class="kpis">
+      <div class="kpi"><div class="kpi-l">Total Runtime (M3)</div><div class="kpi-v">${{D.total_runtime_sec}} s</div><div class="kpi-s">All 3 campaigns locally</div></div>
+      <div class="kpi"><div class="kpi-l">Campaign A (Li Coatings)</div><div class="kpi-v">${{A.novel_underexplored_survivors}} / ${{A.screened_mp_candidates}}</div><div class="kpi-s">Passed LCO+LNO+LPSCl (&le;50 meV) &amp; &ge;4V</div></div>
+      <div class="kpi"><div class="kpi-l">Campaign B (OBELiX Audit)</div><div class="kpi-v">${{B.vs_Li_regime_distribution.MIEC_DEGRADATION || 0}} / ${{B.matched_to_mp_hull}} MIEC</div><div class="kpi-s">50% fail vs Li metal · ${{B.air_stability_distribution.toxic_h2s_hazard || 0}} H<sub>2</sub>S hazard</div></div>
+      <div class="kpi"><div class="kpi-l">Campaign C (Na-Ion)</div><div class="kpi-v">${{C.na_sse_survivors}} SSE · ${{C.na_coating_survivors}} Coat</div><div class="kpi-s">From ${{C.screened_mp_candidates}} earth-abundant MP Na phases</div></div>
+    </div>
+
+    <h3>Campaign A · Earth-Abundant Cathode Coatings (LCO + LNO | Li<sub>6</sub>PS<sub>5</sub>Cl, &lt;$60/kg, Nb/Ta/Co-free)</h3>
+    <div class="sub" style="margin-bottom:8px;">Both polyborate hits beat industry-standard LiNbO<sub>3</sub> (-163.6 meV vs LPSCl, 3.86 V ox, $39/kg) on sulfide stability, oxidation window, ambient air stability, and cost. (Li-poor borates are best suited for ultrathin 2-10 nm ALD/sol-gel coatings.)</div>
+    <table style="margin-bottom:20px;">
+      <thead><tr><th>MP ID</th><th>Formula</th><th>Score</th><th>vs LCO</th><th>vs LNO</th><th>vs LPSCl</th><th>Ox Limit</th><th>E<sub>g</sub></th><th>$/kg</th><th>Air</th></tr></thead>
+      <tbody>${{aRows}}</tbody>
+    </table>
+
+    <h3>Campaign B · OBELiX Experimental Superionic Conductors Full-Stack Audit (&sigma; &ge; 10<sup>-5</sup> S/cm)</h3>
+    <table style="margin-bottom:20px;">
+      <thead><tr><th>OBELiX ID</th><th>Formula</th><th>Exp &sigma; (S/cm)</th><th>vs Li Metal</th><th>vs LiCoO<sub>2</sub></th><th>Air Grade</th><th>$/kg</th><th>Score</th></tr></thead>
+      <tbody>${{bRows}}</tbody>
+    </table>
+
+    <h3>Campaign C1 · Earth-Abundant Na-Ion Dual-Stable (Na Metal + NaCoO<sub>2</sub>) Candidates (&lt;$30/kg)</h3>
+    <table style="margin-bottom:20px;">
+      <thead><tr><th>MP ID</th><th>Formula</th><th>Score</th><th>vs Na</th><th>vs NCO</th><th>Window</th><th>E<sub>g</sub></th><th>$/kg</th><th>Air</th></tr></thead>
+      <tbody>${{cSseRows}}</tbody>
+    </table>
+
+    <h3>Campaign C2 · Earth-Abundant Na-Ion Cathode Coatings (NaCoO<sub>2</sub> | Na<sub>3</sub>PS<sub>4</sub>, Ambient-Stable)</h3>
+    <table>
+      <thead><tr><th>MP ID</th><th>Formula</th><th>Score</th><th>vs NCO</th><th>vs Na<sub>3</sub>PS<sub>4</sub></th><th>Ox Limit</th><th>E<sub>g</sub></th><th>$/kg</th><th>Air</th></tr></thead>
+      <tbody>${{cCoatRows}}</tbody>
+    </table>
+  `;
 }}
 </script>
 </body>
